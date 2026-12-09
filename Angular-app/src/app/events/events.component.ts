@@ -6,6 +6,7 @@ import { FormGroup, Validators, FormBuilder } from '@angular/forms';
 import { defineLocale, ptBrLocale } from 'ngx-bootstrap/chronos';
 import { BsLocaleService } from 'ngx-bootstrap/datepicker';
 import { ToastrService } from 'ngx-toastr';
+import { environment } from '../../environments/environment';
 
 
 defineLocale('pt-br', ptBrLocale)
@@ -21,6 +22,7 @@ export class EventsComponent implements OnInit {
   imageWidth = 50;
   imageMargin = 2;
   imageOnOff = true;  
+  imgBaseUrl = `${environment.apiUrl}/img`;
   
   title = 'Events';
   saveOption = 'post';

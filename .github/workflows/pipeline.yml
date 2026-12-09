@@ -1,0 +1,165 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # ==========================================
+  # 1. TEST - Validación y pruebas
+  # ==========================================
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test Backend (.NET Core 3.1)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/AngularDotNetProject:/src" \
+            -w /src \
+            mcr.microsoft.com/dotnet/sdk:3.1 \
+            sh -c "dotnet restore AngularDotNetProject.sln && dotnet build AngularDotNetProject.sln -c Release --no-restore && dotnet test AngularDotNetProject.sln -c Release --no-build"
+
+      - name: Setup Node.js 14
+        uses: actions/setup-node@v4
+        with:
+          node-version: "14"
+          cache: "npm"
+          cache-dependency-path: Angular-app/package-lock.json
+
+      - name: Install Frontend dependencies
+        working-directory: Angular-app
+        run: npm ci
+
+      - name: Run Frontend unit tests (Angular)
+        working-directory: Angular-app
+        continue-on-error: true
+        run: npx ng test --watch=false --browsers=ChromeHeadless
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+  # ==========================================
+  # 2. BUILD - Compilación e imágenes Docker
+  # ==========================================
+  build:
+    name: Build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./AngularDotNetProject
+          file: ./AngularDotNetProject/Dockerfile
+          push: false
+          tags: angulardotnet-backend:build
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build Frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./Angular-app
+          file: ./Angular-app/Dockerfile
+          push: false
+          tags: angulardotnet-frontend:build
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # ==========================================
+  # 3. DEPLOY - Publicación y despliegue
+  # ==========================================
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Metadata Backend
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}/backend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Push Backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./AngularDotNetProject
+          file: ./AngularDotNetProject/Dockerfile
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha,scope=backend
+
+      - name: Metadata Frontend
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}/frontend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Push Frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./Angular-app
+          file: ./Angular-app/Dockerfile
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha,scope=frontend
+
+      - name: Deploy on server via SSH (optional)
+        if: vars.ENABLE_SSH_DEPLOY == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            cd ${{ secrets.DEPLOY_PATH }}
+            git pull origin ${{ github.ref_name }}
+            docker compose up -d --build

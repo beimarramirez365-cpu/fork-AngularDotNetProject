@@ -37,7 +37,7 @@
     <tr *ngFor="let event of filteredEvents">            
       <td>
         <img *ngIf="imageOnOff"
-         src="http://desktop-2:5002/img/{{event.imageURL}}"               
+         src="{{imgBaseUrl}}/{{event.imageURL}}"               
         [style.width.px]="imageWidth"
         [style.margin.px]="imageMargin">
       </td> 

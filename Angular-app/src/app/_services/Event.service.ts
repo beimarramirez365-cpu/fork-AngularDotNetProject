@@ -2,13 +2,14 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Event } from '../_models/Event';
+import { environment } from '../../environments/environment';
 
 @Injectable({
   providedIn: 'root'
 })
 export class EventService {
 
-  baseURL = 'http://DESKTOP-2:5002/api/event'
+  baseURL = `${environment.apiUrl}/api/event`;
 
   constructor(private http: HttpClient) { }
 

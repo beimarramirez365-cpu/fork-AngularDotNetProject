@@ -1,0 +1,63 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: angulardotnet-db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-EventApp@2026!}"
+    ports:
+      - "${DB_PORT:-1433}:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -l 10 -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -l 10 -Q 'SELECT 1'"
+        ]
+      interval: 10s
+      timeout: 15s
+      retries: 20
+      start_period: 90s
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  backend:
+    build:
+      context: ./AngularDotNetProject
+      dockerfile: Dockerfile
+    container_name: angulardotnet-backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_URLS: "http://+:5002"
+      ConnectionStrings__DefaultConnection: "Server=db,1433;Database=${DB_NAME:-AngularDotNetProject};User Id=sa;Password=${SA_PASSWORD:-EventApp@2026!};TrustServerCertificate=True;MultipleActiveResultSets=true"
+    ports:
+      - "${BACKEND_PORT:-5002}:5002"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  frontend:
+    build:
+      context: ./Angular-app
+      dockerfile: Dockerfile
+    container_name: angulardotnet-frontend
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - app-network
+
+volumes:
+  mssql_data:
+
+networks:
+  app-network:
+    driver: bridge

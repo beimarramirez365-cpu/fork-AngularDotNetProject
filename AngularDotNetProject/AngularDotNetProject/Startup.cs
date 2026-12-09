@@ -58,6 +58,8 @@ namespace AngularDotNetProject.API
 
             app.UseRouting();
 
+            app.UseCors(x => x.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+
             //app.UseAuthentication();
             app.UseAuthorization();
 
@@ -67,8 +69,6 @@ namespace AngularDotNetProject.API
                     name: "default",
                     pattern: "{controller=Home}/{action=Index}/{id?}");
                 endpoints.MapRazorPages();
-
-                app.UseCors(x => x.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
                 //app.UseMvc();
             });
 

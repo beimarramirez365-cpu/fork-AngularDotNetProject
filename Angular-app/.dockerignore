@@ -1,8 +1,0 @@
-node_modules/
-dist/
-e2e/
-.git/
-.gitignore
-Dockerfile
-.dockerignore
-*.log

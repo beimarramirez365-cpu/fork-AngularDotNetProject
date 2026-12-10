@@ -1,14 +1,13 @@
-# Stage 1: Build Angular 9 application
 FROM node:14-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY . .
+COPY angular.json tsconfig.json tsconfig.app.json browserslist ./
+COPY src ./src
 RUN npm run build -- --prod
 
-# Stage 2: Serve static files with Nginx
 FROM nginx:alpine AS runtime
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
